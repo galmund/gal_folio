@@ -640,7 +640,7 @@ function showSellError(msg) {
 let esppExpanded = false;
 
 const ESPP_DEFAULTS = {
-  plan: { symbol: 'NICE', discount: 15, lookback: true, contribution: 4500, payday: 10, periodMonths: 6, holdMonths: 24 },
+  plan: { symbol: 'NICE', discount: 15, lookback: true, contribution: 4500, contributions: [], payday: 10, periodMonths: 6, holdMonths: 24 },
   period: { start: '2026-11-01', end: '2027-05-01', startPrice: null, override: null, carryUsd: 0 },
 };
 
@@ -818,7 +818,9 @@ function openEsppPlan() {
   v('esppSymbol', e.plan.symbol);
   v('esppDiscount', e.plan.discount);
   v('esppContribution', e.plan.contribution);
+  v('esppContributionFrom', '');
   v('esppPayday', e.plan.payday);
+  renderSchedule(e.plan.contributions);
   v('esppStart', e.period.start);
   v('esppEnd', e.period.end);
   v('esppLookback', e.plan.lookback ? '1' : '0');
@@ -829,6 +831,21 @@ function openEsppPlan() {
   document.getElementById('esppRemoveBtn').classList.toggle('hidden', !state.espp);
   document.getElementById('esppError').classList.add('hidden');
   openModal(esppModal);
+}
+
+function renderSchedule(list) {
+  const el = document.getElementById('esppSchedule');
+  const items = (list || []).map((c, i) => {
+    const next = list[i + 1];
+    const amount = ils(c.amount);
+    if (list.length === 1) return `${amount} on every payday.`;
+    if (i === 0) return `${amount} until ${fmtDateY(addMonthsYmd(next.from, 0, -1))}`;
+    return `${amount} from ${fmtDateY(c.from)}`;
+  });
+  el.textContent = state.espp
+    ? (items.length > 1 ? items.join(' · ') + '. ' : items.join('') + ' ') +
+      'To change the amount, enter the new one and the first payday it applies to.'
+    : '';
 }
 
 document.getElementById('esppEditBtn').addEventListener('click', openEsppPlan);
@@ -846,6 +863,12 @@ document.getElementById('esppSaveBtn').addEventListener('click', async () => {
   const end = g('esppEnd');
   if (!start || !end || end <= start) return showFormError('esppError', 'The purchase date has to come after the offering start.');
   if (!g('esppSymbol')) return showFormError('esppError', 'Enter the ticker.');
+  const amount = g('esppContribution');
+  const from = g('esppContributionFrom');
+  const amountChanged = !state.espp || Number(amount) !== state.espp.plan.contribution;
+  const contribution = amountChanged || from
+    ? { contribution: amount, contributionFrom: from || (state.espp ? ymd(new Date()) : null) }
+    : {};
   const res = await fetch('/api/espp', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -854,7 +877,7 @@ document.getElementById('esppSaveBtn').addEventListener('click', async () => {
         symbol: g('esppSymbol'),
         discount: g('esppDiscount'),
         lookback: g('esppLookback') === '1',
-        contribution: g('esppContribution'),
+        ...contribution,
         payday: g('esppPayday'),
         holdMonths: g('esppHold'),
       },
@@ -920,10 +943,10 @@ function updateBuyPreview() {
 }
 ['buyShares', 'buyPrice', 'buyFmv', 'buyDate'].forEach((id) => document.getElementById(id).addEventListener('input', updateBuyPreview));
 
-function addMonthsYmd(dateStr, n) {
+function addMonthsYmd(dateStr, n, days = 0) {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(y, m - 1 + n, 1);
-  dt.setDate(Math.min(d, new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate()));
+  dt.setDate(Math.min(d, new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate()) + days);
   return ymd(dt);
 }
 

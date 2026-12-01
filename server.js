@@ -219,13 +219,20 @@ function sanitizeEspp(e) {
   const per = (e && e.period) || {};
   const numOr = (v, def) => (v != null && v !== '' && isFinite(Number(v)) ? Number(v) : def);
   const start = isDate(per.start) ? per.start : todayStr();
+  const byFrom = new Map();
+  for (const c of Array.isArray(p.contributions) ? p.contributions : []) {
+    if (c && isDate(c.from) && Number(c.amount) >= 0) byFrom.set(c.from, Number(c.amount));
+  }
+  if (!byFrom.size) byFrom.set(EARLIEST, Math.max(numOr(p.contribution, 0), 0));
+  const contributions = [...byFrom].sort((a, b) => a[0].localeCompare(b[0])).map(([from, amount]) => ({ from, amount }));
   return {
     plan: {
       symbol: String(p.symbol || 'NICE').trim().toUpperCase(),
       name: String(p.name || '').trim(),
       discount: Math.min(Math.max(numOr(p.discount, 15), 0), 100),
       lookback: p.lookback !== false,
-      contribution: Math.max(numOr(p.contribution, 0), 0),
+      contribution: contributionOn({ contributions }, todayStr()),
+      contributions,
       payday: Math.min(Math.max(Math.round(numOr(p.payday, 10)), 1), 31),
       periodMonths: Math.max(Math.round(numOr(p.periodMonths, 6)), 1),
       holdMonths: Math.max(Math.round(numOr(p.holdMonths, 24)), 0),
@@ -252,7 +259,19 @@ function sanitizeEspp(e) {
   };
 }
 
-// Paydays (as dates) that fall inside the offering period.
+const EARLIEST = '1970-01-01';
+
+// Contributions change over time (a raise, a new %), so each payday uses the
+// amount that was in effect on that date.
+function contributionOn(plan, date) {
+  let amount = 0;
+  for (const c of plan.contributions) if (c.from <= date) amount = c.amount;
+  return amount;
+}
+
+// Paydays that fund this period's purchase. Salary is paid in arrears, so a
+// payday on the offering start carries last period's deduction, and one on
+// the purchase date still makes it into that purchase.
 function periodPaydays(espp) {
   const { start, end } = espp.period;
   const out = [];
@@ -260,8 +279,8 @@ function periodPaydays(espp) {
   for (let i = 0; i < 240; i++) {
     const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
     const d = `${y}-${String(m).padStart(2, '0')}-${String(Math.min(espp.plan.payday, dim)).padStart(2, '0')}`;
-    if (d >= end) break;
-    if (d >= start) out.push(d);
+    if (d > end) break;
+    if (d > start) out.push(d);
     if (++m > 12) { m = 1; y++; }
   }
   return out;
@@ -272,10 +291,12 @@ function esppStatus(espp, usdIls) {
   if (!espp) return null;
   const today = todayStr();
   const paydays = periodPaydays(espp);
-  const paid = paydays.filter((d) => d <= today).length;
-  const autoIls = paid * espp.plan.contribution;
+  const sum = (days) => days.reduce((t, d) => t + contributionOn(espp.plan, d), 0);
+  const past = paydays.filter((d) => d <= today);
+  const paid = past.length;
+  const autoIls = sum(past);
   const contributedIls = espp.period.override != null ? espp.period.override : autoIls;
-  const projectedIls = contributedIls + (paydays.length - paid) * espp.plan.contribution;
+  const projectedIls = contributedIls + sum(paydays.filter((d) => d > today));
   const fx = usdIls > 0 ? usdIls : null;
   return {
     today,
@@ -1023,8 +1044,19 @@ async function handleApi(req, res, url, pathname, method) {
     const body = await readBody(req);
     const out = await withData(async (data) => {
       const cur = data.espp || { plan: {}, period: {}, lots: [] };
+      const plan = { ...cur.plan, ...(body.plan || {}) };
+      const amount = Number(body.plan && body.plan.contribution);
+      if (body.plan && body.plan.contribution != null && amount >= 0) {
+        // A dated change keeps earlier paydays at the old amount; no date
+        // means one amount for every payday.
+        const from = plan.contributionFrom;
+        const kept = isDate(from) && cur.plan.contributions ? cur.plan.contributions.filter((c) => c.from < from) : [];
+        const unchanged = kept.length && kept[kept.length - 1].amount === amount;
+        plan.contributions = unchanged ? kept : [...kept, { from: kept.length ? from : EARLIEST, amount }];
+      }
+      delete plan.contributionFrom;
       data.espp = sanitizeEspp({
-        plan: { ...cur.plan, ...(body.plan || {}) },
+        plan,
         period: { ...cur.period, ...(body.period || {}) },
         lots: cur.lots,
       });

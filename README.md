@@ -70,6 +70,10 @@ Finnhub by your local server — it never goes anywhere else.
   and tap a lot to sell from it. Money waiting in the plan counts toward Total
   value and Invested at face value. The estimated discount gain stays in the
   ESPP card until the shares are actually bought.
+  If your contribution changes (a raise, a new %), edit the plan with ✎: enter
+  the new monthly amount and the first payday it applies to. Earlier paydays
+  keep the old amount. A payday on the offering start date counts toward the
+  previous period; one on the purchase date counts toward that purchase.
 
 The summary cards show your total value, today's move, total gain/loss, and how
 much you've invested.
