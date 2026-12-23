@@ -1382,9 +1382,88 @@ const syncTopbar = () => topbar.classList.toggle('scrolled', window.scrollY > 4)
 window.addEventListener('scroll', syncTopbar, { passive: true });
 syncTopbar();
 
-document.getElementById('refreshBtn').addEventListener('click', () => {
-  loadPortfolio().then(scheduleRefresh); // manual refresh restarts the clock
-});
+function refreshNow() {
+  return loadPortfolio().then(scheduleRefresh); // manual refresh restarts the clock
+}
+document.getElementById('refreshBtn').addEventListener('click', refreshNow);
+
+(() => {
+  const main = document.querySelector('main');
+  const ptr = document.getElementById('ptr');
+  const svg = ptr.querySelector('svg');
+  const THRESHOLD = 64;
+  const HOLD = 56;
+  let startY = 0, startX = 0, pull = 0, tracking = false, pulling = false, busy = false, anim = null;
+  let lastY = 0, lastT = 0, velocity = 0;
+
+  const paint = (d) => {
+    pull = d;
+    main.style.transform = d > 0.5 ? `translateY(${d}px)` : '';
+    const p = Math.min(d / THRESHOLD, 1);
+    ptr.style.opacity = p;
+    if (!busy) svg.style.transform = `rotate(${p * 270}deg) scale(${0.6 + 0.4 * p})`;
+    ptr.classList.toggle('armed', d >= THRESHOLD);
+  };
+
+  const settle = (to, v = 0) => {
+    if (anim) anim.cancel();
+    if (reducedMotion.matches) { paint(to); return; }
+    anim = springTo({ from: pull, to, velocity: v, response: 0.35, onUpdate: paint, onDone: () => { anim = null; } });
+  };
+
+  const blocked = () =>
+    busy || window.scrollY > 0 || document.querySelector('.modal-overlay:not(.hidden)');
+
+  window.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1 || blocked()) return;
+    if (anim) { anim.cancel(); anim = null; }
+    tracking = true;
+    pulling = false;
+    startY = lastY = e.touches[0].clientY;
+    startX = e.touches[0].clientX;
+    lastT = performance.now();
+    velocity = 0;
+  }, { passive: true });
+
+  window.addEventListener('touchmove', (e) => {
+    if (!tracking) return;
+    const y = e.touches[0].clientY;
+    const dy = y - startY;
+    if (!pulling) {
+      if (Math.abs(e.touches[0].clientX - startX) > Math.abs(dy) || dy <= 0 || window.scrollY > 0) {
+        if (Math.abs(dy) > 8 || Math.abs(e.touches[0].clientX - startX) > 8) tracking = false;
+        return;
+      }
+      pulling = true;
+    }
+    e.preventDefault();
+    const now = performance.now();
+    if (now > lastT) velocity = ((y - lastY) / (now - lastT)) * 1000;
+    lastY = y;
+    lastT = now;
+    paint(Math.max(0, rubberband(dy, window.innerHeight, 0.5)));
+  }, { passive: false });
+
+  const end = () => {
+    if (!tracking) return;
+    tracking = false;
+    if (!pulling) return;
+    pulling = false;
+    if (pull < THRESHOLD) { settle(0, velocity * 0.3); return; }
+    busy = true;
+    svg.style.transform = '';
+    ptr.classList.add('spinning');
+    if (navigator.vibrate) navigator.vibrate(8);
+    settle(HOLD);
+    refreshNow().finally(() => {
+      busy = false;
+      ptr.classList.remove('spinning');
+      settle(0);
+    });
+  };
+  window.addEventListener('touchend', end);
+  window.addEventListener('touchcancel', end);
+})();
 
 // ------------------------------------------------------------- allocation donut
 
