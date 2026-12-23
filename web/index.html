@@ -286,7 +286,7 @@
         <p class="hint">
           Free key from
           <a href="https://finnhub.io/register" target="_blank" rel="noreferrer">finnhub.io/register</a>
-          — sign up, copy the key from your dashboard, paste it here. It's stored only on your machine.
+          — sign up, copy the key from your dashboard, paste it here. It's stored only on your machine. Used for ticker search, company names and analyst ratings.
         </p>
 
         <label class="modal-label" for="currencyInput">Display currency</label>
@@ -349,6 +349,17 @@
         <button class="btn ghost" data-close-modal>Cancel</button>
         <button class="btn primary" id="saveEditBtn">Save</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Analyst rating -->
+  <div class="modal-overlay hidden" id="ratingModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="ratingTitle">Analyst rating</h2>
+        <button class="close-btn" data-close-modal aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="ratingBody"></div>
     </div>
   </div>
 

@@ -4,6 +4,7 @@ const state = {
   holdings: [],
   quotes: {},
   errors: {},
+  ratings: {}, // SYMBOL -> { label, total, counts, period, prev }
   history: [],
   realized: [], // completed sales
   realizedTotal: 0,
@@ -260,7 +261,7 @@ function renderRow(h) {
   tr.innerHTML = `
     <td class="left">
       <div class="sym-cell">
-        <span class="ticker">${escapeHtml(h.symbol)}${h.espp ? ' <span class="espp-badge">ESPP</span>' : ''}</span>
+        <span class="ticker">${escapeHtml(h.symbol)}${h.espp ? ' <span class="espp-badge">ESPP</span>' : ''}${ratingTag(h.symbol)}</span>
         <span class="name">${escapeHtml(h.name || '')}</span>
       </div>
     </td>
@@ -273,6 +274,13 @@ function renderRow(h) {
     <td class="num" data-label="Gain / loss">${glCell}</td>
     <td class="actions-col"><span class="row-menu${h.espp && esppExpanded ? ' open' : ''}" title="${h.espp ? 'Show lots' : 'Edit'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></td>
   `;
+  const tag = tr.querySelector('.rating-tag');
+  if (tag) {
+    tag.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openRating(h);
+    });
+  }
   if (h.espp) {
     tr.classList.add('espp-row');
     tr.addEventListener('click', () => {
@@ -374,6 +382,7 @@ async function loadPortfolio() {
     render();
     renderMarketState();
     stampUpdated();
+    loadRatings();
   } catch (e) {
     document.getElementById('banner').textContent = 'Could not reach the server: ' + e.message;
     document.getElementById('banner').classList.remove('hidden');
@@ -511,6 +520,74 @@ async function runSearch(q) {
 function hideSearch() {
   searchBox.classList.add('hidden');
   searchBox.innerHTML = '';
+}
+
+// ------------------------------------------------------------- analyst ratings
+
+const RATING_NAMES = ['Strong buy', 'Buy', 'Hold', 'Sell', 'Strong sell'];
+let ratingsFor = '';
+let ratingsDue = 0;
+
+async function loadRatings() {
+  const key = state.hasApiKey ? [...new Set(allHoldings().map((h) => h.symbol))].sort().join() : '';
+  if (key === ratingsFor && Date.now() < ratingsDue) return;
+  ratingsFor = key;
+  ratingsDue = Date.now() + 5 * 60_000;
+  if (!key) return;
+  try {
+    const res = await fetch('/api/ratings');
+    if (!res.ok) return;
+    const { ratings, complete } = await res.json();
+    if (complete) ratingsDue = Date.now() + 6 * 60 * 60_000;
+    state.ratings = ratings;
+    render();
+  } catch {
+    // Ratings are an extra; the next refresh after ratingsDue tries again.
+  }
+}
+
+function ratingTone(label) {
+  return /buy/i.test(label) ? 'buy' : /sell/i.test(label) ? 'sell' : 'hold';
+}
+
+function analysts(n) {
+  return n + (n === 1 ? ' analyst' : ' analysts');
+}
+
+function ratingTag(symbol) {
+  const r = state.ratings[symbol];
+  if (!r) return '';
+  return `<button type="button" class="rating-tag ${ratingTone(r.label)}" title="${analysts(r.total)}" aria-label="Analyst rating: ${r.label}, ${analysts(r.total)}">${r.label} · ${r.total}</button>`;
+}
+
+function ratingChange(r) {
+  if (!r.prev) return 'No earlier month to compare with.';
+  const when = new Date(r.prev.period + 'T00:00:00').toLocaleDateString('en-US', { month: 'long' });
+  if (r.prev.label !== r.label) return `Was ${r.prev.label} in ${when}.`;
+  const diff = r.score - r.prev.score;
+  if (Math.abs(diff) < 0.05) return `Little changed since ${when}.`;
+  return `Slightly more ${diff > 0 ? 'positive' : 'negative'} than in ${when}.`;
+}
+
+function openRating(h) {
+  const r = state.ratings[h.symbol];
+  if (!r) return;
+  const month = new Date(r.period + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  document.getElementById('ratingTitle').textContent = h.symbol + ' analyst rating';
+  document.getElementById('ratingBody').innerHTML =
+    `<div class="rating-label ${ratingTone(r.label)}">${r.label}</div>` +
+    `<div class="rating-sub">${analysts(r.total)}, ${month}. ${ratingChange(r)}</div>` +
+    '<div class="rating-bars">' +
+    r.counts
+      .map(
+        (n, i) =>
+          `<div class="rating-bar ${ratingTone(RATING_NAMES[i])}"><span>${RATING_NAMES[i]}</span>` +
+          `<span class="rating-track"><i style="width:${(n / r.total) * 100}%"></i></span><b>${n}</b></div>`
+      )
+      .join('') +
+    '</div>' +
+    '<p class="hint">The label is the average of these ratings, from Finnhub. Analysts rarely say sell, so a Hold is often lukewarm.</p>';
+  openModal(document.getElementById('ratingModal'));
 }
 
 // ------------------------------------------------------------- edit / delete

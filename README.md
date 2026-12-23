@@ -31,7 +31,7 @@ the regular close.
 ### Optional: a free Finnhub key
 
 A [Finnhub](https://finnhub.io) key is only needed for **ticker search and company
-names** in the add-holding box, plus as a price fallback for anything the main
+names** in the add-holding box and for **analyst ratings**, plus as a price fallback for anything the main
 source doesn't recognise.
 
 1. Sign up at **https://finnhub.io/register** (takes ~1 minute).
@@ -54,6 +54,9 @@ Finnhub by your local server — it never goes anywhere else.
   Everything sold is listed under **Sold**, with the running realised total
   shown under *Total Gain / Loss*. Realised profit is also folded into the
   profit/loss chart, so taking money off the table doesn't look like a loss.
+- **Analyst rating** — with a Finnhub key set, each stock that analysts cover shows
+  a tag such as `Buy · 44` (44 analysts, Buy on average). Click it for the full split and how it
+  compares with last month. Ratings are monthly, so they're fetched once a day.
 - **Refresh** — prices auto-refresh every 60 seconds through pre-market, regular
   hours and after hours; once the market is fully closed it eases off to every 5
   minutes. Re-opening the app refreshes immediately, and ↻ forces it any time.

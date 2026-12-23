@@ -29,7 +29,7 @@ it stays up even when your PC is off. You do this once, from a normal network
 | `UPSTASH_REDIS_REST_URL` | for Vercel/Render | Upstash database URL. Enables cloud storage (needed on hosts with no persistent disk). |
 | `UPSTASH_REDIS_REST_TOKEN` | for Vercel/Render | Upstash database token (pairs with the URL above). |
 | `DATA_FILE` | for disk hosts | File path for storage on hosts WITH a persistent disk (Fly/Railway). Use `/data/data.json`. Ignored when Upstash is set. |
-| `FINNHUB_API_KEY` | optional | Only for ticker search and company names — prices (incl. pre‑market / after hours) need no key. Can also be set in‑app under ⚙ Settings. |
+| `FINNHUB_API_KEY` | optional | Only for ticker search, company names and analyst ratings — prices (incl. pre‑market / after hours) need no key. Can also be set in‑app under ⚙ Settings. |
 | `PORT` | auto | The host sets this for you. Don't hardcode it. |
 | `GAL_SESSION_SECRET` | optional | Extra secret for signing login cookies. Defaults to your password. |
 

@@ -3,7 +3,7 @@
 // data.json on disk, and proxies live price lookups (so your API key never
 // leaves your machine and there are no browser CORS headaches). Prices come
 // from CNBC's key-less quote service, which covers pre-market and after-hours
-// trading; Finnhub is the fallback and powers ticker search.
+// trading; Finnhub is the fallback and powers ticker search and analyst ratings.
 
 import http from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -715,6 +715,81 @@ async function getFxRate(from, to) {
   return entry;
 }
 
+const ratingCache = new Map(); // SYMBOL -> { ts, data } (data is null when nobody covers it)
+const RATING_TTL = 24 * 60 * 60 * 1000;
+const RATING_KEY = UPSTASH_KEY + ':ratings';
+const RATING_BATCH = 10; // Finnhub also caps bursts per second
+
+function summarizeRating(t) {
+  const counts = [t.strongBuy, t.buy, t.hold, t.sell, t.strongSell].map(num);
+  const total = counts.reduce((a, b) => a + b, 0);
+  if (!total) return null;
+  const score = counts.reduce((sum, n, i) => sum + n * (5 - i), 0) / total;
+  const label =
+    score >= 4.5 ? 'Strong buy' : score >= 3.5 ? 'Buy' : score >= 2.5 ? 'Hold' : score >= 1.5 ? 'Sell' : 'Strong sell';
+  return { period: String(t.period || ''), counts, total, score: Math.round(score * 100) / 100, label };
+}
+
+async function fetchRating(symbol, apiKey) {
+  const url = `https://finnhub.io/api/v1/stock/recommendation?symbol=${encodeURIComponent(symbol)}&token=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+  if (!res.ok) throw new Error(`Ratings service returned ${res.status}`);
+  const rows = await res.json();
+  if (!Array.isArray(rows)) throw new Error('Unexpected ratings response');
+  const [latest, prev] = rows
+    .sort((a, b) => String(b.period).localeCompare(String(a.period)))
+    .map(summarizeRating);
+  return latest ? { ...latest, prev: prev || null } : null;
+}
+
+async function getRatings(symbols, apiKey) {
+  const now = Date.now();
+  const isFresh = (s) => ratingCache.has(s) && now - ratingCache.get(s).ts < RATING_TTL;
+  const wanted = [...new Set(symbols.map((s) => String(s).toUpperCase()))];
+
+  if (USE_UPSTASH && !wanted.every(isFresh)) {
+    try {
+      const { result } = await upstashCmd(['GET', RATING_KEY]);
+      for (const [s, entry] of Object.entries(result ? JSON.parse(result) : {})) {
+        if (!ratingCache.has(s) || ratingCache.get(s).ts < entry.ts) ratingCache.set(s, entry);
+      }
+    } catch (e) {
+      console.error('Saved ratings unavailable:', e.message);
+    }
+  }
+
+  const stale = wanted.filter((s) => !isFresh(s));
+  let failed = 0;
+  for (let i = 0; i < stale.length; i += RATING_BATCH) {
+    await Promise.all(
+      stale.slice(i, i + RATING_BATCH).map(async (s) => {
+        try {
+          ratingCache.set(s, { ts: now, data: await fetchRating(s, apiKey) });
+        } catch (e) {
+          failed++;
+          console.error(`No rating for ${s}:`, e.message);
+        }
+      })
+    );
+  }
+
+  if (USE_UPSTASH && stale.length > failed) {
+    try {
+      const entries = wanted.filter((s) => ratingCache.has(s)).map((s) => [s, ratingCache.get(s)]);
+      await upstashCmd(['SET', RATING_KEY, JSON.stringify(Object.fromEntries(entries))]);
+    } catch (e) {
+      console.error('Could not save ratings:', e.message);
+    }
+  }
+
+  const ratings = {};
+  for (const s of wanted) {
+    const entry = ratingCache.get(s);
+    if (entry && entry.data) ratings[s] = entry.data;
+  }
+  return { ratings, complete: failed === 0 };
+}
+
 async function searchSymbols(q, apiKey) {
   const url = `https://finnhub.io/api/v1/search?q=${encodeURIComponent(q)}&token=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url);
@@ -1232,6 +1307,15 @@ async function handleApi(req, res, url, pathname, method) {
     } catch (e) {
       return sendJson(res, 502, { error: e.message });
     }
+  }
+
+  if (method === 'GET' && pathname === '/api/ratings') {
+    const data = await loadData();
+    const apiKey = effectiveKey(data);
+    if (!apiKey) return sendJson(res, 200, { ratings: {}, complete: true });
+    const symbols = data.holdings.map((h) => h.symbol);
+    if (data.espp) symbols.push(data.espp.plan.symbol);
+    return sendJson(res, 200, await getRatings(symbols, apiKey));
   }
 
   // Exchange rate (no API key required — uses a free FX source)
