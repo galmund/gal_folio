@@ -909,6 +909,27 @@ td.left { text-align: left; }
 .sell-preview .row + .row { margin-top: 6px; }
 .sell-preview b { color: var(--text); font-weight: 600; }
 
+.buy-log {
+  margin-top: 18px;
+  font-size: 14px;
+  color: var(--text-dim);
+}
+.buy-log h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.buy-log .row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 0.5px solid var(--separator);
+  font-variant-numeric: tabular-nums;
+}
+.buy-log .row b { color: var(--text); font-weight: 500; }
+
 #holdingsBody tr.row-in { animation: row-in 0.55s var(--ease) backwards; }
 @keyframes row-in { from { opacity: 0; transform: translateY(10px); } }
 .foldable.animating { overflow: hidden; }
@@ -980,6 +1001,8 @@ td.left { text-align: left; }
   .modal-foot .spacer, .modal-foot .btn[data-close-modal] { display: none; }
   .modal-foot .btn { padding: 14px 16px; }
   .modal-foot .btn.primary { grid-column: 1 / -1; order: 99; }
+  .modal-foot.three { grid-template-columns: repeat(3, 1fr); }
+  .modal-foot.three .btn { padding-left: 8px; padding-right: 8px; }
 }
 /* Narrow windows and phones: holdings and sales become one card per row. */
 @media (max-width: 1000px) {

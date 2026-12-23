@@ -522,7 +522,24 @@ function openEdit(h) {
   document.getElementById('editTitle').textContent = h.symbol + (h.name ? ' — ' + h.name : '');
   document.getElementById('editShares').value = h.shares;
   document.getElementById('editCost').value = h.cost;
+  renderBuyLog(h);
   openModal(editModal);
+}
+
+function renderBuyLog(h) {
+  const el = document.getElementById('editBuys');
+  const buys = Array.isArray(h.buys) ? h.buys : [];
+  el.classList.toggle('hidden', buys.length < 2);
+  if (buys.length < 2) { el.innerHTML = ''; return; }
+  const rows = buys
+    .slice()
+    .reverse()
+    .map((b) => {
+      const when = b.opening ? 'Before tracking' : b.date ? fmtDateY(b.date) : '—';
+      return `<div class="row"><span>${when}</span><span><b>${trimNum(b.shares)}</b> @ ${money(b.price)}</span></div>`;
+    })
+    .join('');
+  el.innerHTML = `<h3>Buys</h3>${rows}`;
 }
 
 document.getElementById('saveEditBtn').addEventListener('click', async () => {
@@ -547,6 +564,91 @@ document.getElementById('deleteHoldingBtn').addEventListener('click', async () =
   closeModals();
   await loadPortfolio();
 });
+
+// ------------------------------------------------------------- buy more
+
+const moreModal = document.getElementById('moreModal');
+
+document.getElementById('openBuyBtn').addEventListener('click', () => {
+  const h = state.holdings.find((x) => x.id === document.getElementById('editId').value);
+  if (!h) return;
+  const q = state.quotes[h.symbol];
+  document.getElementById('moreId').value = h.id;
+  document.getElementById('moreTitle').textContent = 'Buy more ' + h.symbol;
+  document.getElementById('moreHeld').textContent = '(you hold ' + trimNum(h.shares) + ')';
+  document.getElementById('moreShares').value = '';
+  document.getElementById('morePrice').value = q && q.price ? q.price : '';
+  document.getElementById('morePriceHint').textContent = q && q.price ? '(live: ' + money(q.price) + ')' : '';
+  document.getElementById('moreDate').value = localToday();
+  document.getElementById('moreDate').max = localToday();
+  document.getElementById('moreError').classList.add('hidden');
+  closeModals();
+  openModal(moreModal);
+  updateMorePreview();
+  setTimeout(() => document.getElementById('moreShares').focus(), 50);
+});
+
+function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function updateMorePreview() {
+  const el = document.getElementById('morePreview');
+  const h = state.holdings.find((x) => x.id === document.getElementById('moreId').value);
+  const shares = Number(document.getElementById('moreShares').value);
+  const price = Number(document.getElementById('morePrice').value);
+  if (!h || !(shares > 0) || !(document.getElementById('morePrice').value !== '' && price >= 0)) {
+    el.innerHTML = '<span class="muted">Enter shares and a price to see the new average.</span>';
+    return;
+  }
+  const total = h.shares + shares;
+  const avg = (h.shares * h.cost + shares * price) / total;
+  el.innerHTML =
+    `<div class="row"><span>Cost of this buy</span><b>${money(shares * price)}</b></div>` +
+    `<div class="row"><span>Shares after</span><b>${trimNum(Math.round(total * 1e6) / 1e6)}</b></div>` +
+    `<div class="row"><span>Avg cost</span><b>${money(h.cost)} → ${money(avg)}</b></div>`;
+}
+document.getElementById('moreShares').addEventListener('input', updateMorePreview);
+document.getElementById('morePrice').addEventListener('input', updateMorePreview);
+
+document.getElementById('confirmMoreBtn').addEventListener('click', async () => {
+  const btn = document.getElementById('confirmMoreBtn');
+  const id = document.getElementById('moreId').value;
+  const shares = Number(document.getElementById('moreShares').value);
+  const priceRaw = document.getElementById('morePrice').value;
+  const price = Number(priceRaw);
+  const date = document.getElementById('moreDate').value;
+
+  document.getElementById('moreError').classList.add('hidden');
+  if (!(shares > 0)) return showMoreError('Enter how many shares you bought.');
+  if (priceRaw === '' || !(price >= 0)) return showMoreError('Enter the price you paid.');
+
+  btn.disabled = true;
+  btn.textContent = 'Recording…';
+  try {
+    const res = await fetch('/api/holdings/' + encodeURIComponent(id) + '/buy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ shares, price, date }),
+    });
+    const j = await res.json();
+    if (!res.ok) return showMoreError(j.error || 'Could not record that buy.');
+    closeModals();
+    await loadPortfolio();
+  } catch (e) {
+    showMoreError('Could not reach the server: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Record buy';
+  }
+});
+
+function showMoreError(msg) {
+  const err = document.getElementById('moreError');
+  err.textContent = msg;
+  err.classList.remove('hidden');
+}
 
 // ------------------------------------------------------------- sell
 

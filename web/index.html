@@ -339,13 +339,41 @@
         <input id="editShares" type="number" step="any" min="0" />
         <label class="modal-label">Avg cost / share</label>
         <input id="editCost" type="number" step="any" min="0" />
+        <div id="editBuys" class="buy-log hidden"></div>
       </div>
-      <div class="modal-foot">
+      <div class="modal-foot three">
         <button class="btn danger-ghost" id="deleteHoldingBtn">Delete</button>
+        <button class="btn ghost" id="openBuyBtn">Buy more…</button>
         <button class="btn ghost" id="openSellBtn">Sell…</button>
         <div class="spacer"></div>
         <button class="btn ghost" data-close-modal>Cancel</button>
         <button class="btn primary" id="saveEditBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Buy more of a holding -->
+  <div class="modal-overlay hidden" id="moreModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="moreTitle">Buy more</h2>
+        <button class="close-btn" data-close-modal aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="moreId" />
+        <label class="modal-label">Shares bought <span class="modal-hint" id="moreHeld"></span></label>
+        <input id="moreShares" type="number" step="any" min="0" inputmode="decimal" />
+        <label class="modal-label">Price per share <span class="modal-hint" id="morePriceHint"></span></label>
+        <input id="morePrice" type="number" step="any" min="0" inputmode="decimal" />
+        <label class="modal-label">Date</label>
+        <input id="moreDate" type="date" />
+        <div class="sell-preview" id="morePreview"></div>
+        <div id="moreError" class="form-error hidden"></div>
+      </div>
+      <div class="modal-foot">
+        <div class="spacer"></div>
+        <button class="btn ghost" data-close-modal>Cancel</button>
+        <button class="btn primary" id="confirmMoreBtn">Record buy</button>
       </div>
     </div>
   </div>

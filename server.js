@@ -194,6 +194,40 @@ function todayStr() {
 }
 
 // Everything locked in from past sales, all-time.
+function makeBuy(shares, price, date) {
+  return {
+    id: genId(),
+    date: /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ? date : todayStr(),
+    shares,
+    price,
+  };
+}
+
+// Holdings added before buys were tracked get their position up to now as one opening entry.
+function addBuy(h, shares, price, date) {
+  if (!Array.isArray(h.buys)) {
+    h.buys = [{ id: genId(), date: null, shares: h.shares, price: h.cost, opening: true }];
+  }
+  const buy = makeBuy(shares, price, date);
+  h.buys.push(buy);
+  const total = h.shares + shares;
+  h.cost = Math.round(((h.shares * h.cost + shares * price) / total) * 10000) / 10000;
+  h.shares = Math.round(total * 1e6) / 1e6;
+  return buy;
+}
+
+function sanitizeBuys(list) {
+  return list
+    .filter((b) => b && Number(b.shares) > 0 && Number(b.price) >= 0)
+    .map((b) => ({
+      id: (b.id && String(b.id)) || genId(),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || '')) ? b.date : null,
+      shares: Number(b.shares),
+      price: Number(b.price),
+      ...(b.opening ? { opening: true } : {}),
+    }));
+}
+
 function realizedTotal(data) {
   let t = 0;
   for (const r of data.realized) t += Number(r.gain) || 0;
@@ -936,10 +970,7 @@ async function handleApi(req, res, url, pathname, method) {
 
     const existing = data.holdings.find((h) => h.symbol === symbol);
     if (existing) {
-      const totalShares = existing.shares + shares;
-      const avgCost = (existing.shares * existing.cost + shares * cost) / totalShares;
-      existing.shares = totalShares;
-      existing.cost = Math.round(avgCost * 10000) / 10000; // keep some precision
+      addBuy(existing, shares, cost, body.date);
       const nm = String(body.name || '').trim();
       if (!existing.name && nm) existing.name = nm;
       await saveData(data);
@@ -948,10 +979,28 @@ async function handleApi(req, res, url, pathname, method) {
 
     let name = String(body.name || '').trim();
     if (!name && apiKey) name = await getName(symbol, apiKey);
-    const holding = { id: genId(), symbol, name, shares, cost };
+    const holding = { id: genId(), symbol, name, shares, cost, buys: [makeBuy(shares, cost, body.date)] };
     data.holdings.push(holding);
     await saveData(data);
     return { status: 201, body: { ...holding, merged: false } };
+    });
+    return sendJson(res, out.status, out.body);
+  }
+
+  const buyMatch = pathname.match(/^\/api\/holdings\/([^/]+)\/buy$/);
+  if (buyMatch && method === 'POST') {
+    const id = decodeURIComponent(buyMatch[1]);
+    const body = await readBody(req);
+    const out = await withData(async (data) => {
+      const h = data.holdings.find((x) => x.id === id);
+      if (!h) return { status: 404, body: { error: 'Holding not found' } };
+      const shares = Number(body.shares);
+      const price = Number(body.price);
+      if (!(shares > 0)) return { status: 400, body: { error: 'Enter how many shares you bought.' } };
+      if (!(price >= 0)) return { status: 400, body: { error: 'Enter the price you paid.' } };
+      const buy = addBuy(h, shares, price, body.date);
+      await saveData(data);
+      return { status: 200, body: { ok: true, holding: h, buy } };
     });
     return sendJson(res, out.status, out.body);
   }
@@ -1222,6 +1271,7 @@ async function handleApi(req, res, url, pathname, method) {
         name: String(h.name || '').trim(),
         shares: Number(h.shares),
         cost: Number(h.cost),
+        ...(Array.isArray(h.buys) ? { buys: sanitizeBuys(h.buys) } : {}),
       }));
     const history = Array.isArray(body.history)
       ? body.history
