@@ -45,9 +45,11 @@ Finnhub by your local server — it never goes anywhere else.
 
 - **Add a holding** — type a ticker (e.g. `AAPL`); pick from the search
   suggestions, enter your shares and average cost per share, then **Add**.
-- **Edit / delete** — click the ✎ on any row. *Delete* is for fixing a row you
+- **Stock page** — click any row for its price, your position, the analyst rating
+  and every buy and sale. **Edit**, **Sell…** and **Buy more…** are at the bottom.
+- **Edit / delete** — open a stock, then **Edit**. *Delete* is for fixing a row you
   shouldn't have added; it leaves no trace.
-- **Sell** — ✎ then **Sell…**. Enter the shares and the price you sold at (both
+- **Sell** — open a stock, then **Sell…**. Enter the shares and the price you sold at (both
   prefilled with your whole position at the current price) and it shows the
   proceeds and realised gain before you commit. Selling reduces the position at
   its average cost, and closing it out removes the row but keeps the sale.

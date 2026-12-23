@@ -326,6 +326,25 @@
     </div>
   </div>
 
+  <!-- Stock page -->
+  <div class="modal-overlay hidden" id="stockModal">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="stock-title">
+          <h2 id="stockSymbol"></h2>
+          <div id="stockName"></div>
+        </div>
+        <button class="close-btn" data-close-modal aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="stockBody"></div>
+      <div class="modal-foot three stock-foot">
+        <button class="btn ghost" id="openEditBtn">Edit</button>
+        <button class="btn ghost" id="openSellBtn">Sell…</button>
+        <button class="btn ghost" id="openBuyBtn">Buy more…</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Edit modal -->
   <div class="modal-overlay hidden" id="editModal">
     <div class="modal">
@@ -339,12 +358,9 @@
         <input id="editShares" type="number" step="any" min="0" />
         <label class="modal-label">Avg cost / share</label>
         <input id="editCost" type="number" step="any" min="0" />
-        <div id="editBuys" class="buy-log hidden"></div>
       </div>
-      <div class="modal-foot three">
+      <div class="modal-foot">
         <button class="btn danger-ghost" id="deleteHoldingBtn">Delete</button>
-        <button class="btn ghost" id="openBuyBtn">Buy more…</button>
-        <button class="btn ghost" id="openSellBtn">Sell…</button>
         <div class="spacer"></div>
         <button class="btn ghost" data-close-modal>Cancel</button>
         <button class="btn primary" id="saveEditBtn">Save</button>

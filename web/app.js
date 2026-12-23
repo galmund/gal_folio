@@ -179,6 +179,7 @@ function render() {
     }
   }
   updateSortIndicators();
+  if (!stockModal.classList.contains('hidden')) renderStock();
 
   const t = computeTotals();
   document.body.dataset.trend = t.day == null ? '' : t.day >= 0 ? 'up' : 'down';
@@ -272,7 +273,7 @@ function renderRow(h) {
     <td class="num" data-label="Today's G/L">${todayGlCell}</td>
     <td class="num" data-label="Value">${r.marketValue != null ? money(r.marketValue) : '—'}</td>
     <td class="num" data-label="Gain / loss">${glCell}</td>
-    <td class="actions-col"><span class="row-menu${h.espp && esppExpanded ? ' open' : ''}" title="${h.espp ? 'Show lots' : 'Edit'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></td>
+    <td class="actions-col"><span class="row-menu${h.espp && esppExpanded ? ' open' : ''}" title="${h.espp ? 'Show lots' : 'Details'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></td>
   `;
   const tag = tr.querySelector('.rating-tag');
   if (tag) {
@@ -288,7 +289,7 @@ function renderRow(h) {
       render();
     });
   } else {
-    tr.addEventListener('click', () => openEdit(h));
+    tr.addEventListener('click', () => openStock(h.id));
   }
   return tr;
 }
@@ -569,12 +570,9 @@ function ratingChange(r) {
   return `Slightly more ${diff > 0 ? 'positive' : 'negative'} than in ${when}.`;
 }
 
-function openRating(h) {
-  const r = state.ratings[h.symbol];
-  if (!r) return;
+function ratingHtml(r) {
   const month = new Date(r.period + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-  document.getElementById('ratingTitle').textContent = h.symbol + ' analyst rating';
-  document.getElementById('ratingBody').innerHTML =
+  return (
     `<div class="rating-label ${ratingTone(r.label)}">${r.label}</div>` +
     `<div class="rating-sub">${analysts(r.total)}, ${month}. ${ratingChange(r)}</div>` +
     '<div class="rating-bars">' +
@@ -586,9 +584,103 @@ function openRating(h) {
       )
       .join('') +
     '</div>' +
-    '<p class="hint">The label is the average of these ratings, from Finnhub. Analysts rarely say sell, so a Hold is often lukewarm.</p>';
+    '<p class="hint">The label is the average of these ratings, from Finnhub. Analysts rarely say sell, so a Hold is often lukewarm.</p>'
+  );
+}
+
+function openRating(h) {
+  const r = state.ratings[h.symbol];
+  if (!r) return;
+  document.getElementById('ratingTitle').textContent = h.symbol + ' analyst rating';
+  document.getElementById('ratingBody').innerHTML = ratingHtml(r);
   openModal(document.getElementById('ratingModal'));
 }
+
+// ------------------------------------------------------------- stock page
+
+const stockModal = document.getElementById('stockModal');
+let stockId = null;
+
+function currentStock() {
+  return state.holdings.find((h) => h.id === stockId);
+}
+
+function openStock(id) {
+  stockId = id;
+  if (!currentStock()) return closeModals();
+  renderStock();
+  openModal(stockModal);
+  stockModal.querySelector('.modal').scrollTop = 0;
+}
+
+function stockHistory(h) {
+  const buys = (Array.isArray(h.buys) ? h.buys : []).map((b) => ({
+    date: b.date || '',
+    when: b.opening ? 'Before tracking' : b.date ? fmtDateY(b.date) : '—',
+    what: 'Bought',
+    shares: b.shares,
+    price: b.price,
+  }));
+  const sales = state.realized
+    .filter((s) => s.symbol === h.symbol && !String(s.name || '').startsWith('ESPP ·'))
+    .map((s) => ({ date: s.date, when: fmtDateY(s.date), what: 'Sold', shares: s.shares, price: s.price, gain: s.gain }));
+  return [...buys, ...sales].reverse().sort((a, b) => b.date.localeCompare(a.date));
+}
+
+function renderStock() {
+  const h = currentStock();
+  if (!h) return;
+  const r = computeRow(h);
+  const total = computeTotals().value;
+  const rating = state.ratings[h.symbol];
+  const history = stockHistory(h);
+
+  document.getElementById('stockSymbol').textContent = h.symbol;
+  document.getElementById('stockName').textContent = h.name || '';
+
+  const extended = r.q && r.q.extPrice != null && (r.q.marketState === 'PRE' || r.q.marketState === 'POST');
+  const priceHtml =
+    r.price == null
+      ? '<div class="stock-price">—</div><div class="stock-move">No price available right now</div>'
+      : `<div class="stock-price">${money(r.price)}</div>` +
+        `<div class="stock-move"><b class="${signClass(r.q.change)}">${money(r.q.change, { sign: true })} (${pct(r.q.changePercent)})</b> today</div>` +
+        (extended
+          ? `<div class="stock-move">${r.q.marketState === 'PRE' ? 'Pre-market' : 'After hours'} price, last close ${money(r.q.regularPrice)}</div>`
+          : '');
+
+  const row = (label, value, cls = '') => `<div class="row"><span>${label}</span><b class="${cls}">${value}</b></div>`;
+  const position = [
+    row('Value', money(r.marketValue)),
+    r.gain != null && row('Gain / loss', `${money(r.gain, { sign: true })} <small>${pct(r.gainPct)}</small>`, signClass(r.gain)),
+    r.dayChange != null && row('Today', money(r.dayChange, { sign: true }), signClass(r.dayChange)),
+    row('Shares', trimNum(h.shares)),
+    row('Avg cost', money(h.cost)),
+    row('Invested', money(r.totalCost)),
+    r.marketValue != null && total > 0 && row('Share of portfolio', ((r.marketValue / total) * 100).toFixed(1) + '%'),
+  ];
+
+  document.getElementById('stockBody').innerHTML =
+    priceHtml +
+    `<h3>Your position</h3><div class="stock-list">${position.filter(Boolean).join('')}</div>` +
+    (rating ? `<h3>Analyst rating</h3>${ratingHtml(rating)}` : '') +
+    (history.length
+      ? `<h3>History</h3><div class="stock-list">${history
+          .map(
+            (e) =>
+              `<div class="row"><span>${e.what} ${trimNum(e.shares)} @ ${money(e.price)}<small>${e.when}</small></span>` +
+              (e.gain != null
+                ? `<b class="${signClass(e.gain)}">${money(e.gain, { sign: true })}</b>`
+                : `<b>${money(e.shares * e.price)}</b>`) +
+              '</div>'
+          )
+          .join('')}</div>`
+      : '');
+}
+
+document.getElementById('openEditBtn').addEventListener('click', () => {
+  const h = currentStock();
+  if (h) openEdit(h);
+});
 
 // ------------------------------------------------------------- edit / delete
 
@@ -599,24 +691,7 @@ function openEdit(h) {
   document.getElementById('editTitle').textContent = h.symbol + (h.name ? ' — ' + h.name : '');
   document.getElementById('editShares').value = h.shares;
   document.getElementById('editCost').value = h.cost;
-  renderBuyLog(h);
   openModal(editModal);
-}
-
-function renderBuyLog(h) {
-  const el = document.getElementById('editBuys');
-  const buys = Array.isArray(h.buys) ? h.buys : [];
-  el.classList.toggle('hidden', buys.length < 2);
-  if (buys.length < 2) { el.innerHTML = ''; return; }
-  const rows = buys
-    .slice()
-    .reverse()
-    .map((b) => {
-      const when = b.opening ? 'Before tracking' : b.date ? fmtDateY(b.date) : '—';
-      return `<div class="row"><span>${when}</span><span><b>${trimNum(b.shares)}</b> @ ${money(b.price)}</span></div>`;
-    })
-    .join('');
-  el.innerHTML = `<h3>Buys</h3>${rows}`;
 }
 
 document.getElementById('saveEditBtn').addEventListener('click', async () => {
@@ -629,8 +704,8 @@ document.getElementById('saveEditBtn').addEventListener('click', async () => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ shares, cost }),
   });
-  closeModals();
   await loadPortfolio();
+  openStock(id);
 });
 
 document.getElementById('deleteHoldingBtn').addEventListener('click', async () => {
@@ -647,7 +722,7 @@ document.getElementById('deleteHoldingBtn').addEventListener('click', async () =
 const moreModal = document.getElementById('moreModal');
 
 document.getElementById('openBuyBtn').addEventListener('click', () => {
-  const h = state.holdings.find((x) => x.id === document.getElementById('editId').value);
+  const h = currentStock();
   if (!h) return;
   const q = state.quotes[h.symbol];
   document.getElementById('moreId').value = h.id;
@@ -711,8 +786,8 @@ document.getElementById('confirmMoreBtn').addEventListener('click', async () => 
     });
     const j = await res.json();
     if (!res.ok) return showMoreError(j.error || 'Could not record that buy.');
-    closeModals();
     await loadPortfolio();
+    openStock(id);
   } catch (e) {
     showMoreError('Could not reach the server: ' + e.message);
   } finally {
@@ -731,11 +806,10 @@ function showMoreError(msg) {
 
 const sellModal = document.getElementById('sellModal');
 
-// Opened from the edit dialog. Prefills the whole position at the current live
+// Prefills the whole position at the current live
 // price — the common case is "I sold the lot at roughly what it's worth now".
 document.getElementById('openSellBtn').addEventListener('click', () => {
-  const id = document.getElementById('editId').value;
-  const h = state.holdings.find((x) => x.id === id);
+  const h = currentStock();
   if (!h) return;
   const q = state.quotes[h.symbol];
 
@@ -798,8 +872,8 @@ document.getElementById('confirmSellBtn').addEventListener('click', async () => 
     });
     const j = await res.json();
     if (!res.ok) return showSellError(j.error || 'Could not record that sale.');
-    closeModals();
     await loadPortfolio();
+    openStock(id);
   } catch (e) {
     showSellError('Could not reach the server: ' + e.message);
   } finally {

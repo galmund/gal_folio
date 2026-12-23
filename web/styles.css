@@ -909,26 +909,30 @@ td.left { text-align: left; }
 .sell-preview .row + .row { margin-top: 6px; }
 .sell-preview b { color: var(--text); font-weight: 600; }
 
-.buy-log {
-  margin-top: 18px;
-  font-size: 14px;
-  color: var(--text-dim);
-}
-.buy-log h3 {
-  margin: 0 0 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-dim);
-}
-.buy-log .row {
+.stock-title { min-width: 0; }
+#stockName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--text-dim); }
+.stock-price { font: 700 36px/1.2 var(--font-num); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.stock-move { font-size: 14px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.stock-move b { font-weight: 600; }
+#stockBody h3 { margin: 26px 0 4px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.stock-list .row {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: 12px;
-  padding: 8px 0;
-  border-top: 0.5px solid var(--separator);
+  padding: 10px 0;
+  border-bottom: 0.5px solid var(--separator);
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
-.buy-log .row b { color: var(--text); font-weight: 500; }
+.stock-list .row:last-child { border-bottom: none; }
+.stock-list .row > span { color: var(--text-dim); }
+.stock-list .row > b { font-weight: 600; text-align: right; }
+.stock-list .row > span small { display: block; font-size: 13px; }
+.stock-list .row > b small { font-size: 13px; }
+#stockModal .modal-head { position: sticky; top: 0; z-index: 1; padding-bottom: 10px; background: var(--sheet); }
+.stock-foot { position: sticky; bottom: 0; background: var(--sheet); }
+.stock-foot .btn { flex: 1; }
 
 #holdingsBody tr.row-in { animation: row-in 0.55s var(--ease) backwards; }
 @keyframes row-in { from { opacity: 0; transform: translateY(10px); } }
@@ -1001,6 +1005,7 @@ td.left { text-align: left; }
   .modal-foot .spacer, .modal-foot .btn[data-close-modal] { display: none; }
   .modal-foot .btn { padding: 14px 16px; }
   .modal-foot .btn.primary { grid-column: 1 / -1; order: 99; }
+  #deleteHoldingBtn { grid-column: 1 / -1; }
   .modal-foot.three { grid-template-columns: repeat(3, 1fr); }
   .modal-foot.three .btn { padding-left: 8px; padding-right: 8px; }
 }
